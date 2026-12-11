@@ -176,7 +176,9 @@ describe('collectAllBlankAnswers', () => {
       { id: 't2', content: '*乙*与*丙*' },
     ]
     const answers = collectAllBlankAnswers(texts)
-    expect(answers.sort()).toEqual(['甲', '乙', '丙'])
+    // 按文本出现顺序返回（Set 去重：乙 仅保留一次）；
+    // 注：不能对中文用无参 sort()——默认按 UTF-16 码位排序，丙 < 乙 < 甲，结果会与期望顺序不符
+    expect(answers).toEqual(['甲', '乙', '丙'])
   })
 
   it('无空白的文本不贡献答案', () => {
