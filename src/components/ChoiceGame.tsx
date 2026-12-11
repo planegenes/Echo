@@ -4,6 +4,7 @@ import { ChoiceOption } from '@/components/ChoiceOption'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ContentRenderer } from '@/components/ContentRenderer'
+import { AnswerFeedback, BonusTimerBar } from '@/components/AnswerFeedback'
 import { ArrowRight, RefreshCw, Sparkles, HelpCircle } from 'lucide-react'
 
 /**
@@ -64,6 +65,16 @@ export function ChoiceGame() {
                 重开
               </Button>
             </div>
+          </div>
+
+          {/* 额外分计时进度条 + perfect / good / bad 反馈 */}
+          <div className="flex items-center gap-2">
+            <BonusTimerBar
+              startedAt={session.startedAt ?? null}
+              frozen={resolved}
+              className="flex-1"
+            />
+            <AnswerFeedback feedback={session.feedback ?? null} />
           </div>
 
           <div className="rounded-lg border bg-muted/30 px-4 py-6 text-center">

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useMatchEngine } from '@/hooks/useMatchEngine'
 import { MatchCard } from '@/components/MatchCard'
+import { AnswerFeedback, BonusTimerBar } from '@/components/AnswerFeedback'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { RefreshCw, Sparkles } from 'lucide-react'
@@ -76,6 +77,7 @@ export function MatchGame() {
 
   const { session } = engine
   const { justMatchedId, justWrongIds, markedIrrelevantIds } = engine
+  const roundResolved = !!justMatchedId || !!justWrongIds
 
   return (
     <div className="space-y-4">
@@ -95,6 +97,15 @@ export function MatchGame() {
           <DifficultySwitch engine={engine} />
         </CardHeader>
         <CardContent>
+          {/* 额外分计时进度条 + perfect / good / bad 反馈 */}
+          <div className="mb-3 flex items-center gap-2">
+            <BonusTimerBar
+              startedAt={session.startedAt ?? null}
+              frozen={roundResolved}
+              className="flex-1"
+            />
+            <AnswerFeedback feedback={session.feedback ?? null} />
+          </div>
           {/* 用 roundKey 作 key 触发载入动画 */}
           <div
             key={engine.roundKey}

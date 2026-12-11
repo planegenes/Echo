@@ -9,6 +9,7 @@ import { usePointsValue } from '@/hooks/usePoints'
 import { useDailyStreakValue } from '@/hooks/useDailyStreak'
 import { CalendarPopover } from '@/components/CalendarPopover'
 import { YearCalendarDialog } from '@/components/YearCalendarDialog'
+import { ComboBar } from '@/components/ComboBar'
 
 interface NavItem {
   to: string
@@ -155,6 +156,7 @@ export function AppShell({ children, title, extra }: AppShellProps) {
           {/* 右侧功能组：桌面整体右对齐；移动端「连胜+积分」居中、「GitHub+主题」在右 */}
           <div className="ml-auto flex items-center gap-4">
             <div className="flex items-center gap-4">
+              <ComboBar streak={streak} compact />
               <CalendarPopover
                 trigger={
                   <button

@@ -22,30 +22,33 @@ export function wrongPenalty(wrongStreak: number): number {
 /**
  * 积分记录器（不订阅积分值，避免无关重渲染）
  *
- * `queueResult` 用于在引擎的 setState updater 里标记本次判定结果（correct: boolean）。
+ * `queueResult` 用于在引擎的 setState updater 里标记本次判定结果（correct: boolean）
+ * 与可选的额外分（bonus，按答题耗时计算）。
  * 由于 React StrictMode 会双调 updater，这里用 ref 暂存，再在 effect 中统一消费，
  * 确保每次判定只记录一次积分。
- * - 答对：按连对累加积分；答错：累计连续答错计数，达到阈值后扣分
+ * - 答对：按连对累加积分（再加上额外分）；答错：累计连续答错计数，达到阈值后扣分
  */
 export function usePointsRecorder() {
   const store = useStore()
   const setPoints = useSetAtom(pointsAtom)
   const setCompletionCanceled = useSetAtom(completionCanceledAtom)
-  const pendingRef = useRef<boolean | null>(null)
+  const pendingRef = useRef<{ correct: boolean; bonus: number } | null>(null)
 
-  const queueResult = useCallback((correct: boolean) => {
-    pendingRef.current = correct
+  const queueResult = useCallback((correct: boolean, bonus = 0) => {
+    pendingRef.current = { correct, bonus }
   }, [])
 
   useEffect(() => {
     const pending = pendingRef.current
     if (pending === null) return
     pendingRef.current = null
+    const correct = pending.correct
+    const bonus = correct ? Math.max(0, pending.bonus) : 0
     // 判题音效（受设置中的音效开关控制）
     if (store.get(settingsAtom).soundEnabled) {
-      playFeedback(pending)
+      playFeedback(correct)
     }
-    if (!pending) {
+    if (!correct) {
       // 答错：清零连续答对计数，累计连续答错（达到 5 题后开始扣分）
       const prev = store.get(pointsAtom)
       const wrongStreak = prev.wrongStreak + 1
@@ -68,7 +71,7 @@ export function usePointsRecorder() {
         ? prev.streak + 1
         : 1
       setPoints({
-        points: prev.points + rewardForStreak(streak),
+        points: prev.points + rewardForStreak(streak) + bonus,
         streak,
         lastCorrectAt: now,
         wrongStreak: 0,

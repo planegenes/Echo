@@ -35,3 +35,52 @@ export function isStreakValid(
   if (lastCorrectAt == null) return false
   return lastCorrectAt >= getDayStart4AM(now)
 }
+
+// ===== 额外分（速度奖励） =====
+
+/** 额外分窗口：题目出现后该时长（毫秒）内答对可获额外分 */
+export const BONUS_WINDOW_MS = 6000
+
+/** 额外分档位：耗时上限（毫秒）→ 额外分 */
+export const BONUS_TIERS: ReadonlyArray<{ maxMs: number; bonus: number }> = [
+  { maxMs: 1000, bonus: 3 },
+  { maxMs: 3000, bonus: 2 },
+  { maxMs: 6000, bonus: 1 },
+]
+
+/**
+ * 一次判题的结果（用于展示 perfect / good / bad）
+ */
+export interface AnswerFeedbackData {
+  correct: boolean
+  /** 额外分（0~3） */
+  bonus: number
+  /** 作答耗时（毫秒） */
+  elapsedMs: number
+}
+
+/**
+ * 根据作答耗时计算额外分：
+ * - 0~1s → 3 分；1~3s → 2 分；3~6s → 1 分；超过 6 秒 → 0 分
+ */
+export function bonusForElapsed(elapsedMs: number): number {
+  for (const tier of BONUS_TIERS) {
+    if (elapsedMs <= tier.maxMs) return tier.bonus
+  }
+  return 0
+}
+
+// ===== 连击（combo） =====
+
+/** 连击额外分达到上限所需的连对次数（reward 封顶时为 REWARD_CAP） */
+export const COMBO_CAP_STREAK = REWARD_CAP - REWARD_BASE + 1
+
+/**
+ * 连击条进度（0~1）：
+ * - 连对 1 次起增长，到 COMBO_CAP_STREAK 次时满格
+ * - 额外分已达上限（reward 封顶）后数字仍可继续上涨，但进度条不再增长
+ */
+export function comboProgress(streak: number): number {
+  if (streak <= 0) return 0
+  return Math.min(streak, COMBO_CAP_STREAK) / COMBO_CAP_STREAK
+}

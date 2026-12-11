@@ -4,6 +4,7 @@ import { usePointsRecorder } from '@/hooks/usePoints'
 import type { Content, ContentFormat, PairItem } from '@/types'
 import { activeDeckAtom, persistPair, type ChoiceSession } from '@/store/atoms'
 import { clamp, randInt, sample, sampleN, shuffle, uid } from '@/lib/utils'
+import { bonusForElapsed } from '@/lib/points'
 import {
   MASTERY_CORRECT_BONUS,
   MASTERY_STREAK_BASE,
@@ -213,6 +214,9 @@ export function useChoiceEngine() {
           selectedId: null,
           resolved: 'idle',
           wrongCount: 0,
+          // 本题出现时间：用于额外分计时（0~1s:3、1~3s:2、3~6s:1）
+          startedAt: Date.now(),
+          feedback: null,
         },
         markedIrrelevantIds: [],
         eliminatedIds: [],
@@ -254,7 +258,14 @@ export function useChoiceEngine() {
           : prev.markedIrrelevantIds
 
         if (correct) {
-          queueResult(true)
+          // 额外分：按本题出现到判定答对的耗时计算
+          const session0 = prev.session
+          const elapsedMs = Math.max(
+            0,
+            Date.now() - (session0.startedAt ?? Date.now()),
+          )
+          const bonus = bonusForElapsed(elapsedMs)
+          queueResult(true, bonus)
           // 先解构局部常量：属性访问链（prev.session）的窄化不会穿过 find 回调，
           // const 变量的窄化则可以（否则 TS18047: possibly null）
           const session = prev.session
@@ -274,13 +285,22 @@ export function useChoiceEngine() {
           )
           return {
             ...prev,
-            session: { ...session, selectedId: optionId, resolved: 'correct' },
+            session: {
+              ...session,
+              selectedId: optionId,
+              resolved: 'correct',
+              feedback: { correct: true, bonus, elapsedMs },
+            },
             score: prev.score + 1,
             markedIrrelevantIds: nextMarked,
           }
         }
         // 答错：记录该选项对应的正确匹配（其所属 pair 的另一侧内容），短暂弹出
         queueResult(false)
+        const elapsedWrong = Math.max(
+          0,
+          Date.now() - (prev.session.startedAt ?? Date.now()),
+        )
         const wrongPair = deck.find((p) => p.id === option.pairId)
         // 选项来自「答案侧」，其所属 pair 的「题目侧」才是正确匹配（修复方向颠倒）
         const matchSide =
@@ -292,6 +312,7 @@ export function useChoiceEngine() {
             ...prev.session,
             selectedId: optionId,
             wrongCount: (prev.session.wrongCount ?? 0) + 1,
+            feedback: { correct: false, bonus: 0, elapsedMs: elapsedWrong },
           },
           errors: prev.errors + 1,
           justWrongId: optionId,
@@ -363,7 +384,14 @@ export function useChoiceEngine() {
           markedIrrelevantIds: marked,
           justWrongId: null,
           wrongMatch: null,
-          session: { ...prev.session, resolved },
+          session: {
+            ...prev.session,
+            resolved,
+            // bad 提示伴随红色闪烁一起消失，让用户重试（避免一直显示）
+            feedback: prev.session.feedback?.correct
+              ? prev.session.feedback
+              : null,
+          },
         }
       })
     }, WRONG_HOLD_MS)

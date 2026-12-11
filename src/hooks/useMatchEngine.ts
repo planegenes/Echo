@@ -9,6 +9,7 @@ import {
   type MatchSession,
 } from '@/store/atoms'
 import { clamp, sample, shuffle } from '@/lib/utils'
+import { bonusForElapsed } from '@/lib/points'
 import { masteryOf, nextMastery, sampleWeight } from '@/lib/weight'
 
 /**
@@ -116,6 +117,9 @@ function buildSession(pairs: PairItem[], lastPairIds: string[]): MatchSession {
     selectedRight: null,
     matchedPairIds: [],
     lastPairIds,
+    // 本回合出现时间：用于额外分计时
+    startedAt: Date.now(),
+    feedback: null,
   }
 }
 
@@ -169,6 +173,9 @@ function buildHardSession(
     selectedRight: null,
     matchedPairIds: [],
     lastPairIds,
+    // 本回合出现时间：用于额外分计时
+    startedAt: Date.now(),
+    feedback: null,
   }
 }
 
@@ -360,7 +367,14 @@ export function useMatchEngine() {
 
         if (leftCard.pairId === rightCard.pairId) {
           // 正确：组内叉乘命中
-          queueResult(true)
+          // 额外分：按本回合出现到判定答对的耗时计算
+          const sessionCur = prev.session
+          const elapsedMs = Math.max(
+            0,
+            Date.now() - (sessionCur.startedAt ?? Date.now()),
+          )
+          const bonus = bonusForElapsed(elapsedMs)
+          queueResult(true, bonus)
           applyStats(
             leftCard.pairId,
             (cur) => ({
@@ -376,6 +390,7 @@ export function useMatchEngine() {
               matchedPairIds: [...prev.session.matchedPairIds, leftCard.pairId],
               selectedLeft,
               selectedRight,
+              feedback: { correct: true, bonus, elapsedMs },
             },
             score: prev.score + 1,
             justMatchedId: leftCard.pairId,
@@ -387,6 +402,10 @@ export function useMatchEngine() {
         // 错误：揭示「最后点击的那张卡片」的正确配对（justMatchedId = 该卡片所属 pair），
         // 由动画结束后自动换题
         queueResult(false)
+        const elapsedWrong = Math.max(
+          0,
+          Date.now() - (prev.session.startedAt ?? Date.now()),
+        )
         applyStats(
           leftCard.pairId,
           (cur) => ({ lr: cur.lr + 1, rl: cur.rl + 1 }),
@@ -403,7 +422,12 @@ export function useMatchEngine() {
           lastClickedSide === 'left' ? leftCard.pairId : rightCard.pairId
         return {
           ...prev,
-          session: { ...prev.session, selectedLeft, selectedRight },
+          session: {
+            ...prev.session,
+            selectedLeft,
+            selectedRight,
+            feedback: { correct: false, bonus: 0, elapsedMs: elapsedWrong },
+          },
           errors: prev.errors + 1,
           justMatchedId: revealPairId,
           // 选错的两张卡片变红（shake），同时正确配对由 justMatchedId 变绿展示

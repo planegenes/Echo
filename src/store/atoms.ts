@@ -1,5 +1,6 @@
 import { atom, createStore, useAtomValue, useSetAtom } from 'jotai'
 import { atomWithDefault, atomWithStorage } from 'jotai/utils'
+import type { AnswerFeedbackData } from '@/lib/points'
 import type {
   AppSettings,
   Content,
@@ -147,6 +148,10 @@ export interface MatchSession {
   selectedRight: string | null
   matchedPairIds: string[]
   lastPairIds: string[]
+  /** 本回合出现的时间戳（用于额外分计时） */
+  startedAt?: number
+  /** 本回合判定结果（用于 perfect / good / bad 展示） */
+  feedback?: AnswerFeedbackData | null
 }
 
 export const matchSessionAtom = atom<MatchSession | null>(null)
@@ -167,6 +172,10 @@ export interface ChoiceSession {
   gaveUp?: boolean
   /** 本题累计选错次数（最终答对时熟练度增量按 0.95^x 衰减） */
   wrongCount?: number
+  /** 本题出现的时间戳（用于额外分计时） */
+  startedAt?: number
+  /** 本题判定结果（用于 perfect / good / bad 展示） */
+  feedback?: AnswerFeedbackData | null
 }
 
 export const choiceSessionAtom = atom<ChoiceSession | null>(null)
