@@ -80,7 +80,7 @@ export function BlankSlot({
           style={filledStyle}
           {...attributes}
           {...listeners}
-          className="absolute inset-0 flex items-center justify-center font-medium cursor-grab active:cursor-grabbing"
+          className="absolute inset-0 flex items-center justify-center whitespace-nowrap font-medium cursor-grab active:cursor-grabbing no-wrap-text"
         >
           {filledValue}
         </span>

@@ -73,7 +73,8 @@ export function WordOption({
       {...attributes}
       {...listeners}
       className={cn(
-        'select-none cursor-grab active:cursor-grabbing whitespace-nowrap rounded-md border px-3 py-1.5 text-sm font-medium',
+        // no-wrap-text：拖动坍缩/挤压时强制最内部文字不换行
+        'select-none cursor-grab active:cursor-grabbing whitespace-nowrap rounded-md border px-3 py-1.5 text-sm font-medium no-wrap-text',
         selected
           ? 'border-primary bg-primary/10 ring-2 ring-primary/30'
           : 'border-border bg-card hover:border-primary/40 hover:bg-accent/30',

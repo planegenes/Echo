@@ -280,7 +280,7 @@ export function FillSelectGame({ textId }: FillSelectGameProps) {
 
           <DragOverlay>
             {activeValue ? (
-              <div className="rounded-md border bg-card px-3 py-1.5 text-sm font-medium shadow">
+              <div className="w-max whitespace-nowrap rounded-md border bg-card px-3 py-1.5 text-sm font-medium shadow no-wrap-text">
                 {activeValue}
               </div>
             ) : null}

@@ -158,6 +158,28 @@
   margin-right: 2px;
 }
 
+/*
+ * 内联富文本（KaTeX / Ruby）强制不换行：
+ * 拖动、槽位收缩、flex 挤压时容器宽度会变窄，若不限制则注音会在 base 与 rt 之间
+ * 、普通文本会在空格处折行，导致气泡高度跳动。
+ * 注：KaTeX 自带的 .katex 已有 nowrap，此处额外覆盖外层与 ruby 后代。
+ */
+.katex-inline,
+.katex-inline *,
+.ruby-inline,
+.ruby-inline *,
+.ruby-inline ruby,
+.ruby-inline rb,
+.ruby-inline rt {
+  white-space: nowrap;
+}
+
+/* 拖动浮层等「不可换行」容器内的所有后代文字同样强制不换行 */
+.no-wrap-text,
+.no-wrap-text * {
+  white-space: nowrap;
+}
+
 /* 全角空格撑开空白槽宽度的辅助类 */
 .blank-pad {
   white-space: pre;
