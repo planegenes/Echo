@@ -28,7 +28,7 @@ import { gapAwareHorizontalStrategy } from '@/lib/dnd'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
-import { Check, X, RotateCcw } from 'lucide-react'
+import { Check, RotateCcw } from 'lucide-react'
 
 function preventTouchMove(e: TouchEvent) {
   if (e.cancelable) e.preventDefault()
@@ -53,8 +53,6 @@ export interface SentenceAssemblyGameProps {
 export function SentenceAssemblyGame({ sentenceId }: SentenceAssemblyGameProps) {
   const engine = useSentenceAssemblyEngine(sentenceId)
   const [activeId, setActiveId] = useState<string | null>(null)
-  /** 点击选中的候选区单词（再点击作答区空白处放入） */
-  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null)
   const [isOverPool, setIsOverPool] = useState(false)
   /** 候选区容器引用（用于几何相交判定，避免 over.id 边界抖动） */
   const poolRef = useRef<HTMLDivElement | null>(null)
@@ -87,11 +85,6 @@ export function SentenceAssemblyGame({ sentenceId }: SentenceAssemblyGameProps) 
   useEffect(() => {
     if (engine.canPlay && !engine.session) engine.start()
   }, [engine])
-
-  // 回合/会话变化时清空选中状态
-  useEffect(() => {
-    if (engine.session) setSelectedOptionId(null)
-  }, [engine.session])
 
   useEffect(() => unlockTouchMove, [])
 
@@ -216,14 +209,6 @@ export function SentenceAssemblyGame({ sentenceId }: SentenceAssemblyGameProps) 
           <AnswerArea
             disabled={session.confirmed}
             result={result?.correct ?? null}
-            selectedOptionId={selectedOptionId}
-            onEmptyClick={() => {
-              if (session.confirmed) return
-              if (selectedOptionId) {
-                engine.placeOption(selectedOptionId)
-                setSelectedOptionId(null)
-              }
-            }}
           >
             <SortableContext
               items={session.placed}
@@ -232,9 +217,7 @@ export function SentenceAssemblyGame({ sentenceId }: SentenceAssemblyGameProps) 
               <div className="flex flex-wrap gap-1.5 min-h-[2.5rem] items-center">
                 {placedOpts.length === 0 && (
                   <span className="text-sm text-muted-foreground">
-                    {selectedOptionId
-                      ? '点击此处空白放入选中的单词'
-                      : '从下方拖入单词组成句子，或点击单词再点击此处放入'}
+                    从下方拖入单词组成句子，或直接点击单词加入
                   </span>
                 )}
                 {placedOpts.map((opt, i) => (
@@ -243,7 +226,7 @@ export function SentenceAssemblyGame({ sentenceId }: SentenceAssemblyGameProps) 
                     id={opt.id}
                     value={opt.value}
                     disabled={session.confirmed}
-                    onRemove={() => engine.removeAt(i)}
+                    onTapBack={() => engine.removeAt(i)}
                   />
                 ))}
               </div>
@@ -261,7 +244,7 @@ export function SentenceAssemblyGame({ sentenceId }: SentenceAssemblyGameProps) 
             }
           >
             <div className="mb-2 text-xs text-muted-foreground">
-              单词区（拖拽到上方作答区、拖拽排序，或点击选中后再点击作答区放入）
+              单词区（点击单词直接加入作答区末尾，或拖拽到任意位置；点作答区的单词可退回原位）
             </div>
             <SortableContext
               items={poolOpts.map((o) => o.id)}
@@ -278,13 +261,12 @@ export function SentenceAssemblyGame({ sentenceId }: SentenceAssemblyGameProps) 
                     key={opt.id}
                     optionId={opt.id}
                     value={opt.value}
-                    selected={selectedOptionId === opt.id}
+                    selected={false}
                     isOverPool={isOverPool}
                     onClick={() => {
                       if (session.confirmed) return
-                      setSelectedOptionId((prev) =>
-                        prev === opt.id ? null : opt.id,
-                      )
+                      // 点击直接加入作答区末尾（无需先选中再点空白处）
+                      engine.placeOption(opt.id)
                     }}
                   />
                 ))}
@@ -294,7 +276,7 @@ export function SentenceAssemblyGame({ sentenceId }: SentenceAssemblyGameProps) 
 
           <DragOverlay>
             {activeValue ? (
-              <div className="rounded-md border bg-card px-3 py-1.5 text-sm font-medium shadow">
+              <div className="w-max whitespace-nowrap rounded-md border bg-card px-3 py-1.5 text-sm font-medium shadow no-wrap-text">
                 {activeValue.includes('^') ? (
                   <ContentRenderer
                     content={{ format: 'ruby', value: activeValue }}
@@ -354,26 +336,17 @@ function AnswerArea({
   children,
   disabled,
   result,
-  selectedOptionId,
-  onEmptyClick,
 }: {
   children: React.ReactNode
   disabled: boolean
   result: boolean | null
-  selectedOptionId: string | null
-  onEmptyClick: () => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'answer-area' })
   return (
     <div
       ref={setNodeRef}
-      onClick={(e) => {
-        // 只响应点击容器空白处（单词及其移除按钮各自处理）
-        if (e.target === e.currentTarget) onEmptyClick()
-      }}
       className={cn(
         'rounded-lg border-2 border-dashed p-3 transition-colors min-h-[3.5rem]',
-        selectedOptionId && !disabled && 'cursor-pointer',
         isOver && 'border-primary bg-primary/5',
         result === true && 'border-success bg-success/5',
         result === false && 'border-destructive bg-destructive/5',
@@ -385,17 +358,20 @@ function AnswerArea({
   )
 }
 
-/** 作答区可排序单词 */
+/** 作答区可排序单词
+ * - 点击：退回候选区原位置（不再显示叉号）
+ * - 拖拽：排序 / 拖回候选区
+ */
 function SortableWord({
   id,
   value,
   disabled,
-  onRemove,
+  onTapBack,
 }: {
   id: string
   value: string
   disabled: boolean
-  onRemove: () => void
+  onTapBack: () => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id, disabled })
@@ -407,12 +383,15 @@ function SortableWord({
         transform: isDragging ? undefined : CSS.Translate.toString(transform),
         transition: isDragging ? undefined : transition,
       }}
+      onClick={onTapBack}
+      title={disabled ? undefined : '点击退回单词区原位置'}
       className={cn(
         // 固定高度 h-8：一行/多行时元素高度一致
-        'inline-flex h-8 items-center gap-1 rounded-md border bg-card px-2.5 text-sm font-medium shadow-sm',
+        // no-wrap-text：强制最内部文字不换行（拖动/挤压时不折行）
+        'inline-flex h-8 shrink-0 select-none items-center whitespace-nowrap rounded-md border bg-card px-2.5 text-sm font-medium shadow-sm no-wrap-text',
         // 拖动时完全隐藏原始元素（保留占位不显示残影），视觉由 DragOverlay 承担
         isDragging && 'invisible',
-        !disabled && 'cursor-grab active:cursor-grabbing',
+        !disabled && 'cursor-pointer active:cursor-grabbing',
       )}
       {...attributes}
       {...listeners}
@@ -423,20 +402,6 @@ function SortableWord({
           value,
         }}
       />
-      {!disabled && (
-        <button
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            onRemove()
-          }}
-          className="text-muted-foreground hover:text-destructive"
-          title="移除"
-        >
-          <X className="h-3 w-3" />
-        </button>
-      )}
     </span>
   )
 }
