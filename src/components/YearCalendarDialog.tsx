@@ -10,6 +10,7 @@ import { dayLogsAtom, repairDateOnCalendar } from '@/store/dailyStreak'
 import { pointsAtom } from '@/store/points'
 import {
   canRepairDate,
+  DAILY_BULK7_REPAIR_COST,
   DAILY_BULK_REPAIR_COST,
   dayStatus,
   formatLocalDate,
@@ -210,7 +211,7 @@ export function YearCalendarDialog({ open, onOpenChange }: YearCalendarDialogPro
             onClick={() => setBulkOpen(true)}
           >
             <CalendarPlus className="h-3.5 w-3.5" />
-            批量补签整月（{DAILY_BULK_REPAIR_COST} 积分）
+            批量补签（整月 {DAILY_BULK_REPAIR_COST} / 7 天 {DAILY_BULK7_REPAIR_COST}）
           </Button>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { dayLogsAtom, repairDateOnCalendar } from '@/store/dailyStreak'
 import { pointsAtom } from '@/store/points'
 import {
   canRepairDate,
+  DAILY_BULK7_REPAIR_COST,
   DAILY_BULK_REPAIR_COST,
   dayStatus,
   formatLocalDate,
@@ -57,7 +58,11 @@ export function CalendarPopover({ trigger }: CalendarPopoverProps) {
   useEffect(() => {
     if (!open) return
     const onDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+      const target = e.target as HTMLElement | null
+      // 批量补签弹窗通过 Portal 渲染到 body，不属于 rootRef：
+      // 在弹窗（role=dialog）内的点击不应视为「点击外部」，否则日历会提前关闭
+      if (target?.closest('[role="dialog"]')) return
+      if (!rootRef.current?.contains(target as Node)) setOpen(false)
     }
     document.addEventListener('pointerdown', onDown)
     return () => document.removeEventListener('pointerdown', onDown)
@@ -105,6 +110,9 @@ export function CalendarPopover({ trigger }: CalendarPopoverProps) {
       className="relative"
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => {
+        // 批量补签弹窗在 body 下（不在本容器内），鼠标移入弹窗会触发 mouseleave：
+        // 弹窗打开期间保持日历面板可见，避免移至弹窗时日历消失
+        if (bulkOpen) return
         setOpen(false)
         setPendingRepair(null)
       }}
@@ -249,7 +257,7 @@ export function CalendarPopover({ trigger }: CalendarPopoverProps) {
                 onClick={() => setBulkOpen(true)}
               >
                 <CalendarPlus className="h-3.5 w-3.5" />
-                批量补签整月（{DAILY_BULK_REPAIR_COST} 积分）
+                批量补签（整月 {DAILY_BULK_REPAIR_COST} / 7 天 {DAILY_BULK7_REPAIR_COST}）
               </Button>
             </div>
           </div>
@@ -257,7 +265,14 @@ export function CalendarPopover({ trigger }: CalendarPopoverProps) {
       )}
 
       {/* 批量补签弹窗（Portal 到 body，不受面板鼠标移出关闭影响） */}
-      <BulkRepairDialog open={bulkOpen} onOpenChange={setBulkOpen} />
+      <BulkRepairDialog
+        open={bulkOpen}
+        onOpenChange={(o) => {
+          setBulkOpen(o)
+          // 弹窗期间 mouseleave 被跳过，关闭后若指针不在面板内则一并收起日历
+          if (!o && !rootRef.current?.matches(':hover')) setOpen(false)
+        }}
+      />
 
       {/* 连胜激冻确认弹窗 */}
       {pendingRepair && (

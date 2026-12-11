@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BULK7_MAX_DAYS,
+  DAILY_BULK7_REPAIR_COST,
+  DAILY_BULK_REPAIR_COST,
+  DAILY_REPAIR_COST,
+  DAILY_STREAK_REPAIR_COST,
   DAILY_TARGET,
   dayBeforeYesterdayStr,
   dayStatus,
   deriveStreakDays,
+  estimateSplitCost,
   formatLocalDate,
   getMonthStats,
+  missingDatesInMonth,
   prevDate,
   recordDailyCorrect,
+  sumSingleRepairCost,
   upsertDayLog,
   yesterdayStr,
   type DailyStreakState,
@@ -203,5 +211,80 @@ describe('getMonthStats', () => {
     const stats = getMonthStats({}, 2024, 1, '2024-01-15')
     expect(stats.missedDays).toBe(14)
     expect(stats.completedDays).toBe(0)
+  })
+})
+
+describe('missingDatesInMonth', () => {
+  it('只列出今天之前且未完成的日期', () => {
+    const logs: DayLogs = {
+      '2024-01-01': mkLog('2024-01-01', { completed: true }),
+      '2024-01-02': mkLog('2024-01-02', { answered: true }),
+    }
+    const dates = missingDatesInMonth(logs, 2024, 1, '2024-01-04')
+    // 1 已完成、2 已答（视为未完成打卡）、3 未答；4 为今天不算
+    expect(dates).toEqual(['2024-01-02', '2024-01-03'])
+  })
+
+  it('整月缺卡数量与 BULK 价格常量匹配', () => {
+    const dates = missingDatesInMonth({}, 2024, 1, '2024-02-01')
+    expect(dates).toHaveLength(31)
+    expect(BULK7_MAX_DAYS).toBe(7)
+    expect(DAILY_BULK7_REPAIR_COST).toBe(4433)
+    expect(DAILY_BULK_REPAIR_COST).toBe(13520)
+  })
+})
+
+describe('sumSingleRepairCost', () => {
+  it('逐日按补签 648 计费；昨天且前天已打卡则为连胜激冻 233', () => {
+    const today = '2024-01-10'
+    const logs: DayLogs = {
+      // 前天已完成 → 昨天可算连胜激冻（233）
+      '2024-01-08': mkLog('2024-01-08', { completed: true }),
+    }
+    const yesterday = yesterdayStr(today)
+    const older = '2024-01-05'
+    expect(sumSingleRepairCost(logs, [older], today)).toBe(DAILY_REPAIR_COST)
+    expect(sumSingleRepairCost(logs, [yesterday], today)).toBe(
+      DAILY_STREAK_REPAIR_COST,
+    )
+    // 两种混合：648 + 233
+    expect(sumSingleRepairCost(logs, [older, yesterday], today)).toBe(
+      DAILY_REPAIR_COST + DAILY_STREAK_REPAIR_COST,
+    )
+  })
+
+  it('空数组为 0', () => {
+    expect(sumSingleRepairCost({}, [], '2024-01-10')).toBe(0)
+  })
+})
+
+describe('estimateSplitCost', () => {
+  const today = '2024-02-01'
+  // 2024-01 共 31 天，全部缺卡
+  const monthDates = missingDatesInMonth({}, 2024, 1, today)
+
+  it('week：全部逐日单独补签之和', () => {
+    const dates = monthDates.slice(-7)
+    const est = estimateSplitCost({}, dates, 'week', today)
+    expect(est.packs).toBe(0)
+    expect(est.singles).toBe(7)
+    expect(est.cost).toBe(7 * DAILY_REPAIR_COST)
+  })
+
+  it('month：按 7 天包分组 + 零头逐日补签', () => {
+    const est = estimateSplitCost({}, monthDates, 'month', today)
+    // 31 天 = 4 个 7 天包（28 天）+ 3 天零头
+    expect(est.packs).toBe(Math.floor(31 / BULK7_MAX_DAYS))
+    expect(est.singles).toBe(31 % BULK7_MAX_DAYS)
+    expect(est.cost).toBe(4 * DAILY_BULK7_REPAIR_COST + 3 * DAILY_REPAIR_COST)
+  })
+
+  it('缺卡少于 7 天时整月包更贵，估算能提示省钱', () => {
+    const dates = monthDates.slice(-5)
+    const est = estimateSplitCost({}, dates, 'month', today)
+    expect(est.packs).toBe(0)
+    expect(est.singles).toBe(5)
+    // 5 天逐日 648 = 3240，远低于整月包 13520
+    expect(est.cost).toBeLessThan(DAILY_BULK_REPAIR_COST)
   })
 })

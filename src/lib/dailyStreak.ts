@@ -18,6 +18,12 @@ export const DAILY_REPAIR_COST = 648
 /** 批量补签整月所需积分（一次性，补目标月今天之前所有未打卡日期） */
 export const DAILY_BULK_REPAIR_COST = 13520
 
+/** 批量补签 7 天所需积分（一次性，补目标月今天之前最多 7 个未打卡日期） */
+export const DAILY_BULK7_REPAIR_COST = 4433
+
+/** 「批量补签 7 天」一次最多补的天数 */
+export const BULK7_MAX_DAYS = 7
+
 /**
  * 判定某天手动修复的类型（仅对可修复的未完成日期调用）：
  * - 「连胜激冻」：该天是昨天，且前天已完成打卡（前天不是未答/未打卡）
@@ -253,6 +259,123 @@ export function getMonthCalendar(
     })
   }
   return cells
+}
+
+/** 批量补签范围：'month' 整月（13520） | 'week' 最多 7 天（4433） */
+export type BulkRepairScope = 'month' | 'week'
+
+/** 批量补签结果 */
+export interface BulkRepairResult {
+  ok: boolean
+  /** 实际补签的天数 */
+  count: number
+  /** 消耗积分（成功时为对应档位的价格） */
+  cost: number
+  /** 失败原因（ok=false 时）：'insufficient' 积分不足 | 'noMissing' 该月没有可补签日期 */
+  reason?: 'insufficient' | 'noMissing'
+}
+
+/** 各范围对应的价格与可选天数说明 */
+export const BULK_SCOPE_META: Record<
+  BulkRepairScope,
+  { cost: number; label: string; maxDays: number | null }
+> = {
+  month: { cost: DAILY_BULK_REPAIR_COST, label: '整月全部缺卡', maxDays: null },
+  week: {
+    cost: DAILY_BULK7_REPAIR_COST,
+    label: `最多 ${BULK7_MAX_DAYS} 天缺卡`,
+    maxDays: BULK7_MAX_DAYS,
+  },
+}
+
+/** 列出目标月中所有「今天之前且未完成打卡」的日期（按日期升序） */
+export function missingDatesInMonth(
+  logs: DayLogs,
+  year: number,
+  month: number,
+  todayStr: string = formatLocalDate(),
+): string[] {
+  const daysInMonth = new Date(year, month, 0).getDate()
+  const dates: string[] = []
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = formatLocalDate(new Date(year, month - 1, d))
+    if (date >= todayStr) continue
+    if (logs[date]?.completed) continue
+    dates.push(date)
+  }
+  return dates
+}
+
+/**
+ * 按范围从缺卡日期中选出本批要补的日期：
+ * - month：全部缺卡日期
+ * - week：从最近的缺卡日期往回取，最多 BULK7_MAX_DAYS 天
+ */
+export function selectBulkRepairDates(
+  missing: string[],
+  scope: BulkRepairScope,
+): string[] {
+  const max = BULK_SCOPE_META[scope].maxDays
+  return max == null ? missing : missing.slice(-max)
+}
+
+/** 逐个单独补签这些日期的总花费（逐日分别按连胜激冻 233 / 补签 648 计） */
+export function sumSingleRepairCost(
+  logs: DayLogs,
+  dates: string[],
+  todayStr: string = formatLocalDate(),
+): number {
+  return dates.reduce(
+    (sum, date) => sum + repairCostFor(logs, date, todayStr),
+    0,
+  )
+}
+
+/** 「分次补签」花费估算结果 */
+export interface SplitCostEstimate {
+  /** 预期总花费 */
+  cost: number
+  /** 7 天包个数（仅 month 范围有意义） */
+  packs: number
+  /** 零头单天补签个数 */
+  singles: number
+}
+
+/**
+ * 估算「不使用本档打包价，改为分次补签」的预期花费，用于与实际打包价对比：
+ * - week：这 7 天全部逐个单独补签的花费之和
+ * - month：尽可能用 7 天包（每个 4433），剩余不足 7 天的零头逐个单独补签
+ * 零头取单日补签成本最高的日期，使估算偏高（保守），避免夸大节省金额。
+ */
+export function estimateSplitCost(
+  logs: DayLogs,
+  dates: string[],
+  scope: BulkRepairScope,
+  todayStr: string = formatLocalDate(),
+): SplitCostEstimate {
+  if (scope === 'week') {
+    return {
+      cost: sumSingleRepairCost(logs, dates, todayStr),
+      packs: 0,
+      singles: dates.length,
+    }
+  }
+  const packSize = BULK7_MAX_DAYS
+  const packs = Math.floor(dates.length / packSize)
+  const remainderCount = dates.length % packSize
+  const remainder = [...dates]
+    .sort(
+      (a, b) =>
+        repairCostFor(logs, b, todayStr) - repairCostFor(logs, a, todayStr),
+    )
+    .slice(0, remainderCount)
+  return {
+    cost:
+      packs * DAILY_BULK7_REPAIR_COST +
+      sumSingleRepairCost(logs, remainder, todayStr),
+    packs,
+    singles: remainderCount,
+  }
 }
 
 /** 某月统计 */
